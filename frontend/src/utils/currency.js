@@ -32,7 +32,7 @@ export const formatNumber = (amount) => {
 };
 
 /**
- * Convert rupees to paise for Stripe
+ * Convert rupees to paise for RazorPay
  * @param {number} amount - Amount in rupees
  * @returns {number} Amount in paise
  */

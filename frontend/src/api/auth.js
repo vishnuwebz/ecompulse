@@ -29,7 +29,7 @@ export const cartAPI = {
 
 export const ordersAPI = {
   createOrder: (orderData) => api.post('/orders/checkout/', orderData),
-  getOrders: () => api.get('/orders/'),
+  getOrders: (params = {}) => api.get('/orders/', { params }),
   getOrder: (orderNumber) => api.get(`/orders/${orderNumber}/`),
   cancelOrder: (orderNumber) => api.post(`/orders/${orderNumber}/cancel/`),
   createRazorPayOrder: () => api.post('/orders/create-razorpay-order/'),

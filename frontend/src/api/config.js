@@ -28,6 +28,7 @@ api.interceptors.request.use(
 );
 
 // Response interceptor to handle token refresh
+// Response interceptor to handle token refresh
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -39,16 +40,23 @@ api.interceptors.response.use(
       try {
         const refreshToken = localStorage.getItem('refresh_token');
         console.log('Refreshing token...');
+
+        // Your Django uses 'refresh' as the key, not 'refresh_token'
         const response = await axios.post(`${API_BASE_URL}/token/refresh/`, {
           refresh: refreshToken,
         });
 
-        localStorage.setItem('access_token', response.data.access);
-        originalRequest.headers.Authorization = `Bearer ${response.data.access}`;
+        // Handle both response formats
+        if (response.data.access) {
+          localStorage.setItem('access_token', response.data.access);
+        } else if (response.data.access_token) {
+          localStorage.setItem('access_token', response.data.access_token);
+        }
+
+        originalRequest.headers.Authorization = `Bearer ${localStorage.getItem('access_token')}`;
 
         return api(originalRequest);
       } catch (refreshError) {
-        // Refresh failed, redirect to login
         console.error('Token refresh failed:', refreshError);
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');

@@ -9,6 +9,10 @@ load_dotenv()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Check if .env loaded correctly - add this temporarily
+print(f".env file path: {BASE_DIR / '.env'}")
+print(f"RAZORPAY_KEY_ID from env: {os.getenv('RAZORPAY_KEY_ID', 'NOT FOUND')}")
+
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-default-key-change-this')
 
@@ -197,9 +201,9 @@ DEFAULT_FROM_EMAIL = 'noreply@ecompulse.com'
 
 
 # RazorPay Configuration
-RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID', 'rzp_test_xxxxxxxxxxxxxx')
-RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET', 'xxxxxxxxxxxxxxxxxxxxxxxx')
-RAZORPAY_CURRENCY = 'INR'
+RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET', '')
+RAZORPAY_CURRENCY = os.getenv('RAZORPAY_CURRENCY', 'INR')
 
 # Indian Rupee formatting
 USE_THOUSAND_SEPARATOR = True

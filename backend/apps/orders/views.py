@@ -21,31 +21,75 @@ razorpay_client = razorpay.Client(
     auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
 )
 
+import razorpay
+from django.conf import settings
+import logging
 
+# Get logger
+logger = logging.getLogger(__name__)
+
+
+# Initialize RazorPay client inside the view method, not at module level
 class CreateRazorPayOrderView(APIView):
     """Create RazorPay Order"""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
+        print("=" * 50)
+        print("CreateRazorPayOrderView called")
+
+        try:
+            # Initialize RazorPay client here (not at module level)
+            print(f"RazorPay Key ID from settings: {settings.RAZORPAY_KEY_ID}")
+            print(
+                f"RazorPay Key Secret from settings: {settings.RAZORPAY_KEY_SECRET[:10] if settings.RAZORPAY_KEY_SECRET else 'None'}...")
+
+            client = razorpay.Client(
+                auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+            )
+            print("✅ RazorPay client initialized")
+
+        except Exception as e:
+            print(f"❌ Failed to initialize RazorPay client: {e}")
+            return Response(
+                {'error': f'RazorPay initialization failed: {str(e)}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Get user's cart
         cart = Cart.objects.filter(user=request.user).first()
 
-        if not cart or not cart.items.exists():
+        if not cart:
+            print("❌ Cart not found")
+            return Response(
+                {'error': 'Cart not found'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not cart.items.exists():
+            print("❌ Cart is empty")
             return Response(
                 {'error': 'Cart is empty'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         try:
-            # Create RazorPay Order (amount in paise)
-            razorpay_order = razorpay_client.order.create({
-                'amount': int(cart.total * 100),  # Convert to paise
+            print(f"Cart total: ₹{cart.total}")
+            print(f"Cart total in paise: {int(cart.total * 100)}")
+
+            # Create RazorPay Order
+            razorpay_order = client.order.create({
+                'amount': int(cart.total * 100),
                 'currency': 'INR',
-                'payment_capture': 1,  # Auto capture payment
+                'payment_capture': 1,
                 'notes': {
                     'user_id': request.user.id,
                     'user_email': request.user.email,
+                    'cart_total': str(cart.total),
                 }
             })
+
+            print(f"✅ RazorPay order created: {razorpay_order['id']}")
 
             return Response({
                 'razorpay_order_id': razorpay_order['id'],
@@ -55,7 +99,10 @@ class CreateRazorPayOrderView(APIView):
             })
 
         except Exception as e:
-            print(f"RazorPay Error: {e}")
+            print(f"❌ RazorPay Error: {e}")
+            import traceback
+            traceback.print_exc()
+
             return Response(
                 {'error': str(e)},
                 status=status.HTTP_400_BAD_REQUEST
@@ -231,6 +278,33 @@ class OrderDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         return Order.objects.filter(user=self.request.user)
+
+    def retrieve(self, request, *args, **kwargs):
+        try:
+            print(f"Fetching order with order_number: {kwargs.get('order_number')}")
+            print(f"User: {request.user.email}")
+
+            instance = self.get_object()
+            print(f"Found order: {instance.order_number}")
+
+            serializer = self.get_serializer(instance)
+            print("Serialized successfully")
+
+            return Response(serializer.data)
+        except Order.DoesNotExist:
+            print("Order not found")
+            return Response(
+                {'error': 'Order not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            print(f"Error fetching order: {e}")
+            import traceback
+            traceback.print_exc()
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 class CancelOrderView(APIView):

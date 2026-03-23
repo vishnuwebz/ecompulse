@@ -30,7 +30,10 @@ class OrderListSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'order_number', 'created_at']
 
     def get_total_items(self, obj):
-        return obj.items.aggregate(total=models.Sum('quantity'))['total'] or 0
+        try:
+            return obj.items.aggregate(total=models.Sum('quantity'))['total'] or 0
+        except:
+            return 0
 
 
 class OrderDetailSerializer(serializers.ModelSerializer):
@@ -44,14 +47,14 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             'subtotal', 'discount_total', 'shipping_cost', 'tax', 'total',
             'first_name', 'last_name', 'address', 'city', 'state',
             'postal_code', 'country', 'phone',
-            'payment_method', 'payment_status', 'payment_id',
+            'payment_method', 'payment_status',
+            'razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature',
             'order_status', 'notes', 'tracking_number',
             'items', 'created_at', 'updated_at', 'delivered_at'
         ]
         read_only_fields = ['id', 'order_number', 'created_at', 'updated_at']
 
 
-# Add these fields to CheckoutSerializer
 class CheckoutSerializer(serializers.Serializer):
     """Serializer for Checkout"""
     # Shipping Information
