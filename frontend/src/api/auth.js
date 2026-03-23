@@ -5,6 +5,8 @@ export const authAPI = {
   login: (credentials) => api.post('/auth/login/', credentials),
   logout: () => api.post('/auth/logout/'),
   getUser: () => api.get('/auth/user/'),
+  updateProfile: (userData) => api.put('/auth/user/', userData),
+  changePassword: (passwordData) => api.post('/auth/password/change/', passwordData),
   refreshToken: (refresh) => api.post('/token/refresh/', { refresh }),
 };
 
@@ -30,9 +32,6 @@ export const ordersAPI = {
   getOrders: () => api.get('/orders/'),
   getOrder: (orderNumber) => api.get(`/orders/${orderNumber}/`),
   cancelOrder: (orderNumber) => api.post(`/orders/${orderNumber}/cancel/`),
-  createPaymentIntent: () => api.post('/orders/create-payment-intent/'),
-  confirmPayment: (paymentIntentId, orderId) => api.post('/orders/confirm-payment/', {
-    payment_intent_id: paymentIntentId,
-    order_id: orderId,
-  }),
+  createRazorPayOrder: () => api.post('/orders/create-razorpay-order/'),
+  verifyPayment: (paymentData) => api.post('/orders/verify-payment/', paymentData),
 };

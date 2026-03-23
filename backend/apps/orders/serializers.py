@@ -51,6 +51,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'order_number', 'created_at', 'updated_at']
 
 
+# Add these fields to CheckoutSerializer
 class CheckoutSerializer(serializers.Serializer):
     """Serializer for Checkout"""
     # Shipping Information
@@ -65,8 +66,10 @@ class CheckoutSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
     # Payment
-    payment_method = serializers.ChoiceField(choices=Order.PAYMENT_METHOD_CHOICES, default='stripe')
-    payment_id = serializers.CharField(required=False, allow_blank=True)
+    payment_method = serializers.ChoiceField(choices=Order.PAYMENT_METHOD_CHOICES, default='razorpay')
+    razorpay_order_id = serializers.CharField(required=False, allow_blank=True)
+    razorpay_payment_id = serializers.CharField(required=False, allow_blank=True)
+    razorpay_signature = serializers.CharField(required=False, allow_blank=True)
 
     # Optional
     notes = serializers.CharField(required=False, allow_blank=True)

@@ -8,6 +8,10 @@ const Navbar = () => {
   const { cart } = useCart();
   const navigate = useNavigate();
 
+  // Debug log
+  console.log('Navbar - isAuthenticated:', isAuthenticated);
+  console.log('Navbar - user:', user);
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');

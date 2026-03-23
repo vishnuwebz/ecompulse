@@ -1,13 +1,10 @@
 from django.db import models
 from django.conf import settings
-from django.core.validators import MinValueValidator
-from apps.products.models import Product
-from apps.cart.models import Cart
 import uuid
 
 
 class Order(models.Model):
-    """Order Model"""
+    """Order Model with RazorPay Support"""
 
     ORDER_STATUS_CHOICES = [
         ('pending', 'Pending Payment'),
@@ -27,8 +24,7 @@ class Order(models.Model):
     ]
 
     PAYMENT_METHOD_CHOICES = [
-        ('stripe', 'Stripe'),
-        ('paypal', 'PayPal'),
+        ('razorpay', 'RazorPay'),
         ('cod', 'Cash on Delivery'),
     ]
 
@@ -44,11 +40,11 @@ class Order(models.Model):
     email = models.EmailField()
 
     # Order Details
-    subtotal = models.DecimalField(max_digits=10, decimal_places=2)
-    discount_total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    shipping_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    tax = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    total = models.DecimalField(max_digits=10, decimal_places=2)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+    discount_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    shipping_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tax = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
 
     # Shipping Information
     first_name = models.CharField(max_length=100)
@@ -60,10 +56,12 @@ class Order(models.Model):
     country = models.CharField(max_length=100)
     phone = models.CharField(max_length=20)
 
-    # Payment Information
-    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='stripe')
+    # RazorPay Payment Information
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='razorpay')
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
-    payment_id = models.CharField(max_length=200, blank=True, null=True)
+    razorpay_order_id = models.CharField(max_length=100, blank=True, null=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, null=True)
+    razorpay_signature = models.CharField(max_length=200, blank=True, null=True)
 
     # Order Status
     order_status = models.CharField(max_length=20, choices=ORDER_STATUS_CHOICES, default='pending')
@@ -82,6 +80,7 @@ class Order(models.Model):
             models.Index(fields=['user']),
             models.Index(fields=['payment_status']),
             models.Index(fields=['order_status']),
+            models.Index(fields=['razorpay_order_id']),
         ]
 
     def save(self, *args, **kwargs):
@@ -96,9 +95,10 @@ class Order(models.Model):
     def __str__(self):
         return f"{self.order_number} - {self.email}"
 
-    def process_payment(self, payment_id):
-        """Mark order as paid"""
-        self.payment_id = payment_id
+    def mark_as_paid(self, payment_id, signature):
+        """Mark order as paid after RazorPay verification"""
+        self.razorpay_payment_id = payment_id
+        self.razorpay_signature = signature
         self.payment_status = 'paid'
         self.order_status = 'processing'
         self.save()
@@ -113,18 +113,18 @@ class Order(models.Model):
             self.save()
 
     @property
-    def is_completed(self):
-        return self.order_status in ['delivered', 'cancelled', 'refunded']
+    def formatted_total(self):
+        return f"₹{self.total:,.2f}"
 
 
 class OrderItem(models.Model):
     """Order Items"""
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
-    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True)
+    product = models.ForeignKey('products.Product', on_delete=models.SET_NULL, null=True)
     product_name = models.CharField(max_length=200)
-    product_price = models.DecimalField(max_digits=10, decimal_places=2)
+    product_price = models.DecimalField(max_digits=12, decimal_places=2)
     quantity = models.PositiveIntegerField()
-    subtotal = models.DecimalField(max_digits=10, decimal_places=2)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

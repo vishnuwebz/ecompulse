@@ -23,16 +23,19 @@ class Category(models.Model):
         verbose_name_plural = 'Categories'
 
 
+from django.db import models
+from django.utils.text import slugify
+from decimal import Decimal
+
+
 class Product(models.Model):
-    """Product Model"""
     name = models.CharField(max_length=200)
-    slug = models.SlugField(unique=True, blank=True)
+    slug = models.SlugField(unique=True, blank=True, max_length=255)
     description = models.TextField()
-    price = models.DecimalField(max_digits=10, decimal_places=2)
-    compare_price = models.DecimalField(max_digits=10, decimal_places=2, blank=True,
-                                        null=True)  # Original price for sale
+    price = models.DecimalField(max_digits=12, decimal_places=2)  # Increased for INR (can be larger)
+    compare_price = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='products')
-    images = models.JSONField(default=list)  # Store multiple image URLs
+    images = models.JSONField(default=list)
     stock = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
@@ -43,7 +46,13 @@ class Product(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            base_slug = slugify(self.name)
+            slug = base_slug
+            counter = 1
+            while Product.objects.filter(slug=slug).exclude(id=self.id).exists():
+                slug = f"{base_slug}-{counter}"
+                counter += 1
+            self.slug = slug
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -54,3 +63,8 @@ class Product(models.Model):
         if self.compare_price and self.compare_price > self.price:
             return int(((self.compare_price - self.price) / self.compare_price) * 100)
         return 0
+
+    @property
+    def formatted_price(self):
+        """Return price formatted for display"""
+        return f"₹{self.price:,.2f}"

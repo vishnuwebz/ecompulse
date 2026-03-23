@@ -7,30 +7,69 @@ from django.db import transaction
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
-import stripe
+import razorpay
+import hmac
+import hashlib
 from .models import Order, OrderItem
 from .serializers import (
     OrderListSerializer, OrderDetailSerializer, CheckoutSerializer
 )
 from apps.cart.models import Cart
 
-stripe.api_key = settings.STRIPE_SECRET_KEY
+# Initialize RazorPay client
+razorpay_client = razorpay.Client(
+    auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+)
+
+
+class CreateRazorPayOrderView(APIView):
+    """Create RazorPay Order"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        cart = Cart.objects.filter(user=request.user).first()
+
+        if not cart or not cart.items.exists():
+            return Response(
+                {'error': 'Cart is empty'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            # Create RazorPay Order (amount in paise)
+            razorpay_order = razorpay_client.order.create({
+                'amount': int(cart.total * 100),  # Convert to paise
+                'currency': 'INR',
+                'payment_capture': 1,  # Auto capture payment
+                'notes': {
+                    'user_id': request.user.id,
+                    'user_email': request.user.email,
+                }
+            })
+
+            return Response({
+                'razorpay_order_id': razorpay_order['id'],
+                'amount': cart.total,
+                'currency': 'INR',
+                'formatted_amount': f"₹{cart.total:,.2f}"
+            })
+
+        except Exception as e:
+            print(f"RazorPay Error: {e}")
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
 
 class CreateOrderView(APIView):
-    """Create order from cart"""
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    """Create order after RazorPay payment"""
+    permission_classes = [permissions.IsAuthenticated]
 
     @transaction.atomic
     def post(self, request):
         # Get user's cart
-        if request.user.is_authenticated:
-            cart = Cart.objects.filter(user=request.user).first()
-        else:
-            return Response(
-                {'error': 'Please login to checkout'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
+        cart = Cart.objects.filter(user=request.user).first()
 
         if not cart or not cart.items.exists():
             return Response(
@@ -45,14 +84,35 @@ class CreateOrderView(APIView):
 
         validated_data = serializer.validated_data
 
+        # Get RazorPay order details
+        razorpay_order_id = validated_data.get('razorpay_order_id')
+        razorpay_payment_id = validated_data.get('razorpay_payment_id')
+        razorpay_signature = validated_data.get('razorpay_signature')
+
+        # Verify signature
+        if razorpay_order_id and razorpay_payment_id and razorpay_signature:
+            params_dict = {
+                'razorpay_order_id': razorpay_order_id,
+                'razorpay_payment_id': razorpay_payment_id,
+                'razorpay_signature': razorpay_signature
+            }
+
+            try:
+                razorpay_client.utility.verify_payment_signature(params_dict)
+                payment_status = 'paid'
+            except:
+                payment_status = 'failed'
+        else:
+            payment_status = 'pending'
+
         # Create order
         order = Order.objects.create(
-            user=request.user if request.user.is_authenticated else None,
+            user=request.user,
             email=validated_data['email'],
             subtotal=cart.subtotal,
             discount_total=cart.discount_total,
-            shipping_cost=0,  # You can implement shipping cost logic
-            tax=0,  # You can implement tax logic
+            shipping_cost=0,
+            tax=0,
             total=cart.total,
             first_name=validated_data['first_name'],
             last_name=validated_data['last_name'],
@@ -64,6 +124,10 @@ class CreateOrderView(APIView):
             phone=validated_data['phone'],
             payment_method=validated_data['payment_method'],
             notes=validated_data.get('notes', ''),
+            razorpay_order_id=razorpay_order_id,
+            razorpay_payment_id=razorpay_payment_id,
+            razorpay_signature=razorpay_signature,
+            payment_status=payment_status,
         )
 
         # Create order items
@@ -114,80 +178,40 @@ class CreateOrderView(APIView):
             print(f"Email sending failed: {e}")
 
 
-class CreatePaymentIntentView(APIView):
-    """Create Stripe Payment Intent"""
+class VerifyPaymentView(APIView):
+    """Verify RazorPay Payment"""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        cart = Cart.objects.filter(user=request.user).first()
+        razorpay_order_id = request.data.get('razorpay_order_id')
+        razorpay_payment_id = request.data.get('razorpay_payment_id')
+        razorpay_signature = request.data.get('razorpay_signature')
 
-        if not cart or not cart.items.exists():
+        if not all([razorpay_order_id, razorpay_payment_id, razorpay_signature]):
             return Response(
-                {'error': 'Cart is empty'},
+                {'error': 'Missing payment details'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        params_dict = {
+            'razorpay_order_id': razorpay_order_id,
+            'razorpay_payment_id': razorpay_payment_id,
+            'razorpay_signature': razorpay_signature
+        }
+
         try:
-            # Create PaymentIntent with order amount
-            intent = stripe.PaymentIntent.create(
-                amount=int(cart.total * 100),  # Stripe uses cents
-                currency='usd',
-                metadata={
-                    'user_id': request.user.id,
-                    'cart_total': str(cart.total),
-                }
-            )
+            # Verify signature
+            razorpay_client.utility.verify_payment_signature(params_dict)
 
             return Response({
-                'client_secret': intent.client_secret,
-                'payment_intent_id': intent.id,
+                'success': True,
+                'message': 'Payment verified successfully'
             })
-
-        except stripe.error.StripeError as e:
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-
-class ConfirmPaymentView(APIView):
-    """Confirm payment and update order"""
-    permission_classes = [permissions.IsAuthenticated]
-
-    @transaction.atomic
-    def post(self, request):
-        payment_intent_id = request.data.get('payment_intent_id')
-        order_id = request.data.get('order_id')
-
-        if not payment_intent_id or not order_id:
-            return Response(
-                {'error': 'Missing payment_intent_id or order_id'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        try:
-            # Retrieve payment intent from Stripe
-            intent = stripe.PaymentIntent.retrieve(payment_intent_id)
-
-            if intent.status == 'succeeded':
-                order = get_object_or_404(Order, id=order_id, user=request.user)
-                order.process_payment(payment_intent_id)
-
-                return Response({
-                    'success': True,
-                    'order': OrderDetailSerializer(order).data
-                })
-            else:
-                return Response({
-                    'success': False,
-                    'error': f'Payment not successful. Status: {intent.status}'
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-        except stripe.error.StripeError as e:
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        except Exception as e:
+            return Response({
+                'success': False,
+                'error': str(e)
+            }, status=status.HTTP_400_BAD_REQUEST)
 
 
 class OrderListView(generics.ListAPIView):
@@ -229,3 +253,4 @@ class CancelOrderView(APIView):
             'success': True,
             'message': 'Order cancelled successfully'
         })
+

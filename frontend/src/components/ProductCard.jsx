@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { formatINR } from '../utils/currency';
 
 const ProductCard = ({ product }) => {
   const { addToCart } = useCart();
@@ -42,11 +43,11 @@ const ProductCard = ({ product }) => {
         <div className="flex items-center justify-between">
           <div>
             <span className="text-2xl font-bold text-primary-600">
-              ${product.price}
+              {formatINR(product.price)}
             </span>
             {product.compare_price && product.compare_price > product.price && (
               <span className="text-sm text-gray-400 line-through ml-2">
-                ${product.compare_price}
+                {formatINR(product.compare_price)}
               </span>
             )}
           </div>

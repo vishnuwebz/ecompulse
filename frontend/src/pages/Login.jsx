@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import toast from 'react-hot-toast';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -9,17 +10,46 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Get redirect path from location state or default to '/'
+  const from = location.state?.from?.pathname || '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
+    // Django login expects 'email' and 'password' fields
     const result = await login({ email, password });
+
     if (result.success) {
-      navigate('/');
-    } else {
-      setError(result.error?.non_field_errors?.[0] || 'Invalid credentials');
+      toast.success('Login successful!');
+    // Small delay to ensure state updates
+    setTimeout(() => {
+      console.log('Navigating to:', from);
+      navigate(from, { replace: true });
+    }, 100);
+  } else {
+    console.error('Login error:', result.error);
+    setError(result.error);
+
+      // Handle different error formats
+      if (typeof result.error === 'object') {
+        if (result.error.non_field_errors) {
+          setError(result.error.non_field_errors[0]);
+        } else if (result.error.email) {
+          setError(result.error.email[0]);
+        } else if (result.error.password) {
+          setError(result.error.password[0]);
+        } else {
+          setError('Invalid credentials. Please try again.');
+        }
+      } else if (typeof result.error === 'string') {
+        setError(result.error);
+      } else {
+        setError('Unable to log in with provided credentials.');
+      }
     }
     setLoading(false);
   };
@@ -53,6 +83,7 @@ const Login = () => {
               </label>
               <input
                 id="email"
+                name="email"
                 type="email"
                 required
                 value={email}
@@ -68,6 +99,7 @@ const Login = () => {
               </label>
               <input
                 id="password"
+                name="password"
                 type="password"
                 required
                 value={password}
@@ -76,6 +108,12 @@ const Login = () => {
                 placeholder="••••••••"
               />
             </div>
+          </div>
+
+          <div className="flex items-center justify-end">
+            <Link to="/password-reset" className="text-sm text-primary-600 hover:text-primary-500">
+              Forgot your password?
+            </Link>
           </div>
 
           <button
